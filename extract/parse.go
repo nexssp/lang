@@ -16,10 +16,13 @@ import (
 	ziglang "github.com/nexssp/lang/languages/zig"
 )
 
+const languagePython = "python"
+
 // Options controls signature filtering and content cleanup for Parse.
 type Options struct {
 	ExportedOnly   bool
 	StripComments  bool
+	Language       string
 	TrimIndent     bool
 	TrimBlankLines bool
 	MaxLines       int
@@ -49,6 +52,9 @@ func isWholeDocumentLang(lang string) bool {
 // Parse dispatches source to the language-specific extractor selected by lang.
 // The result shape is stable for callers that package or summarize source files.
 func Parse(path string, src []byte, lang string, opts Options) (Result, error) {
+	if opts.Language == "" {
+		opts.Language = lang
+	}
 	if isWholeDocumentLang(lang) {
 		return Result{Content: string(src)}, nil
 	}
@@ -91,19 +97,19 @@ func parseSnippets(path string, src []byte, lang string, exportedOnly, stripComm
 	case "go":
 		return golanglang.ExtractSignatures(path, src, exportedOnly, stripComments)
 	case "rust":
-		return rustlang.ExtractSignatures(src, exportedOnly)
+		return rustlang.ExtractSignatures(src, exportedOnly, !stripComments)
 	case "javascript", "jsx":
-		return javascriptlang.ExtractSignatures(src, path, exportedOnly)
+		return javascriptlang.ExtractSignatures(src, path, exportedOnly, !stripComments)
 	case "typescript", "tsx":
-		return typescriptlang.ExtractSignatures(src, path, exportedOnly)
+		return typescriptlang.ExtractSignatures(src, path, exportedOnly, !stripComments)
 	case "php":
-		return phplang.ExtractSignatures(src, exportedOnly)
-	case "python":
-		return pythonlang.ExtractSignatures(src, exportedOnly)
+		return phplang.ExtractSignatures(src, exportedOnly, !stripComments)
+	case languagePython:
+		return pythonlang.ExtractSignatures(src, exportedOnly, !stripComments)
 	case "svelte":
-		return sveltelang.ExtractSignatures(src, exportedOnly)
+		return sveltelang.ExtractSignatures(src, exportedOnly, !stripComments)
 	case "vue":
-		return vuelang.ExtractSignatures(src, exportedOnly)
+		return vuelang.ExtractSignatures(src, exportedOnly, !stripComments)
 	case "zig":
 		return ziglang.ExtractSignatures(src, exportedOnly)
 	default:

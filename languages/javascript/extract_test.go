@@ -142,8 +142,8 @@ const internalLocal = 123;
 	if !strings.Contains(joined, "export class UserService {") {
 		t.Errorf("expected export class UserService")
 	}
-	if !strings.Contains(joined, "constructor(private repo: Repository<User>) {}") {
-		t.Errorf("expected constructor parameter properties preserved")
+	if !strings.Contains(joined, "constructor(repo: Repository<User>) {}") {
+		t.Errorf("expected public constructor signature without private parameter-property modifier")
 	}
 	if !strings.Contains(joined, "public async getUser(id: ID): Promise<User | null> {}") {
 		t.Errorf("expected public async method signature")
@@ -156,5 +156,62 @@ const internalLocal = 123;
 	}
 	if funcCount != 3 { // constructor, getUser, CalculateTax
 		t.Errorf("expected 3 functions, got %d", funcCount)
+	}
+}
+
+func TestExportedOnlyOmitsPrivateClassMembers(t *testing.T) {
+	source := []byte(`export class Service {
+  #secret = new WeakSet<Error>();
+  private token: string;
+  protected reset(): void {}
+  constructor(private repo: Repository<User>) {}
+  public load(): void {}
+}`)
+
+	snippets, _, err := parseTSJS(source, "service.ts", true)
+	if err != nil {
+		t.Fatalf("parseTSJS failed: %v", err)
+	}
+	joined := strings.Join(snippets, "\n")
+	if strings.Contains(joined, "#secret") || strings.Contains(joined, "private") || strings.Contains(joined, "protected") || strings.Contains(joined, "reset()") {
+		t.Fatalf("private and protected members leaked into exported signatures:\n%s", joined)
+	}
+	if !strings.Contains(joined, "constructor(repo: Repository<User>) {}") || !strings.Contains(joined, "load(): void {}") {
+		t.Fatalf("expected public constructor and method signatures:\n%s", joined)
+	}
+}
+
+func TestTypeScriptVisibilityUsesASTAndPreservesNonExportedSignatures(t *testing.T) {
+	source := []byte(`export class PublicService {
+  @Internal()
+  private async * #privateGenerator() {}
+  constructor(private repo: string, public label: string = "private ") {}
+  public load() {}
+}
+
+class InternalService {
+  constructor(private secret: string = "private ") {}
+  private reset() {}
+}`)
+
+	exported, _, err := parseTSJS(source, "service.ts", true)
+	if err != nil {
+		t.Fatalf("parseTSJS exported-only failed: %v", err)
+	}
+	exportedText := strings.Join(exported, "\n")
+	if strings.Contains(exportedText, "privateGenerator") || strings.Contains(exportedText, "#privateGenerator") {
+		t.Fatalf("decorated private member leaked into exported output:\n%s", exportedText)
+	}
+	if !strings.Contains(exportedText, `constructor(repo: string, public label: string = "private ") {}`) {
+		t.Fatalf("constructor parameter modifiers were not normalized safely:\n%s", exportedText)
+	}
+
+	all, _, err := parseTSJS(source, "service.ts", false)
+	if err != nil {
+		t.Fatalf("parseTSJS including internal declarations failed: %v", err)
+	}
+	allText := strings.Join(all, "\n")
+	if !strings.Contains(allText, `constructor(private secret: string = "private ") {}`) || !strings.Contains(allText, "private reset() {}") {
+		t.Fatalf("non-exported signatures were altered:\n%s", allText)
 	}
 }

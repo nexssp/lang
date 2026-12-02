@@ -17,7 +17,8 @@ var (
 // parseSingleFileComponent extracts <script> declarations (via the
 // TypeScript/JS parser) and template component tags. Vue and Svelte
 // single-file components share this structure exactly.
-func parseSingleFileComponent(src []byte, exportedOnly bool) (snippets []string, funcCount int) {
+func parseSingleFileComponent(src []byte, exportedOnly bool, comments ...bool) (snippets []string, funcCount int) {
+	includeComments := len(comments) > 0 && comments[0]
 	content := string(src)
 
 	for _, m := range sfcScriptRegex.FindAllStringSubmatchIndex(content, -1) {
@@ -32,7 +33,7 @@ func parseSingleFileComponent(src []byte, exportedOnly bool) (snippets []string,
 			ext = "file.ts"
 		}
 
-		tsSnippets, count, parseErr := javascript.ExtractSignatures([]byte(scriptBody), ext, exportedOnly)
+		tsSnippets, count, parseErr := javascript.ExtractSignatures([]byte(scriptBody), ext, exportedOnly, includeComments)
 		if parseErr != nil {
 			// Inner <script lang="ts"> failed to parse; skip this block
 			// but keep the component tags. Failing the whole component

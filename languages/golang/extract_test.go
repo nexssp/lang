@@ -12,6 +12,8 @@ func TestParseGoSnippets(t *testing.T) {
 type PublicStruct struct {
 	ID   string
 	Name string
+	secret string
+	Visible, hidden string
 }
 
 type privateStruct struct {
@@ -46,6 +48,9 @@ func unexportedFunc() string {
 		if !strings.Contains(joined, "type PublicStruct struct") {
 			t.Errorf("expected PublicStruct in output:\n%s", joined)
 		}
+		if !strings.Contains(joined, "Visible string") || strings.Contains(joined, "secret") || strings.Contains(joined, "hidden") {
+			t.Errorf("expected only exported fields in PublicStruct, got:\n%s", joined)
+		}
 		if strings.Contains(joined, "privateStruct") {
 			t.Errorf("did not expect privateStruct when exportedOnly=true")
 		}
@@ -70,6 +75,9 @@ func unexportedFunc() string {
 		joined := strings.Join(snippets, "\n\n")
 		if !strings.Contains(joined, "privateStruct") {
 			t.Errorf("expected privateStruct when exportedOnly=false")
+		}
+		if !strings.Contains(joined, "secret string") || !strings.Contains(joined, "hidden string") {
+			t.Errorf("expected all struct fields when exportedOnly=false, got:\n%s", joined)
 		}
 		if !strings.Contains(joined, "func unexportedFunc() string {}") {
 			t.Errorf("expected unexportedFunc signature when exportedOnly=false")

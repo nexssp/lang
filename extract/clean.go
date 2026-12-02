@@ -16,6 +16,7 @@ func CleanSource(src []byte, opts Options, out *bytes.Buffer) {
 	inLineComment := false
 	inString := false
 	stringChar := byte(0)
+	tripleString := false
 	escape := false
 	lineHadContent := false
 
@@ -52,6 +53,23 @@ func CleanSource(src []byte, opts Options, out *bytes.Buffer) {
 		// Handle string literals
 		if inString {
 			out.WriteByte(b)
+			if tripleString {
+				switch {
+				case b == stringChar && !escape && i+2 < n && src[i+1] == stringChar && src[i+2] == stringChar:
+					out.Write(src[i+1 : i+3])
+					i += 2
+					inString = false
+					tripleString = false
+					escape = false
+				case b == '\\':
+					escape = !escape
+				default:
+					escape = false
+				}
+				atLineStart = false
+				lineHadContent = true
+				continue
+			}
 			switch {
 			case b == stringChar && !escape:
 				inString = false
@@ -70,6 +88,14 @@ func CleanSource(src []byte, opts Options, out *bytes.Buffer) {
 			inString = true
 			stringChar = b
 			escape = false
+			if opts.Language == languagePython && i+2 < n && src[i+1] == b && src[i+2] == b {
+				tripleString = true
+				out.Write(src[i : i+3])
+				i += 2
+				atLineStart = false
+				lineHadContent = true
+				continue
+			}
 			atLineStart = false
 			lineHadContent = true
 			out.WriteByte(b)
@@ -77,7 +103,11 @@ func CleanSource(src []byte, opts Options, out *bytes.Buffer) {
 		}
 
 		// Check comment entrance
-		if opts.StripComments && b == '/' && i+1 < n {
+		if opts.StripComments && opts.Language == languagePython && b == '#' {
+			inLineComment = true
+			continue
+		}
+		if opts.StripComments && opts.Language != languagePython && b == '/' && i+1 < n {
 			if src[i+1] == '/' {
 				inLineComment = true
 				i++

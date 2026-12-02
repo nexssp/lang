@@ -42,6 +42,9 @@ func parseGo(path string, src []byte, exportedOnly bool, stripComments ...bool) 
 							s.Comment = nil
 						}
 						if ast.IsExported(s.Name.Name) {
+							if structure, ok := s.Type.(*ast.StructType); ok {
+								filterGoStructFields(structure)
+							}
 							filteredSpecs = append(filteredSpecs, s)
 						}
 					case *ast.ValueSpec:
@@ -113,6 +116,53 @@ func parseGo(path string, src []byte, exportedOnly bool, stripComments ...bool) 
 	}
 
 	return snippets, funcCount, nil
+}
+
+func filterGoStructFields(structure *ast.StructType) {
+	if structure == nil || structure.Fields == nil {
+		return
+	}
+
+	filtered := make([]*ast.Field, 0, len(structure.Fields.List))
+	for _, field := range structure.Fields.List {
+		if len(field.Names) == 0 {
+			if ast.IsExported(goEmbeddedTypeName(field.Type)) {
+				filtered = append(filtered, field)
+			}
+			continue
+		}
+
+		names := make([]*ast.Ident, 0, len(field.Names))
+		for _, name := range field.Names {
+			if ast.IsExported(name.Name) {
+				names = append(names, name)
+			}
+		}
+		if len(names) > 0 {
+			field.Names = names
+			filtered = append(filtered, field)
+		}
+	}
+	structure.Fields.List = filtered
+}
+
+func goEmbeddedTypeName(expr ast.Expr) string {
+	switch typ := expr.(type) {
+	case *ast.Ident:
+		return typ.Name
+	case *ast.SelectorExpr:
+		return typ.Sel.Name
+	case *ast.StarExpr:
+		return goEmbeddedTypeName(typ.X)
+	case *ast.IndexExpr:
+		return goEmbeddedTypeName(typ.X)
+	case *ast.IndexListExpr:
+		return goEmbeddedTypeName(typ.X)
+	case *ast.ParenExpr:
+		return goEmbeddedTypeName(typ.X)
+	default:
+		return ""
+	}
 }
 
 // ExtractSignatures parses Go source and emits declaration signatures.

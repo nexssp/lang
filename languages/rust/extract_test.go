@@ -67,6 +67,7 @@ pub mod network {
 
 pub use network::connect;
 
+#[macro_export]
 macro_rules! define_handler {
     ($name:ident) => {
         pub fn $name() {}
@@ -115,5 +116,137 @@ impl Service for network::connect {
 	}
 	if funcCount < 3 {
 		t.Errorf("expected at least 3 functions counted, got %d", funcCount)
+	}
+}
+
+func TestExportedRustStructNormalizesFieldsAndDropsNoisyAttributes(t *testing.T) {
+	source := []byte(`#[derive(Clone, Debug)]
+pub struct Opts {
+    #[arg(
+        long,
+        short = 'H',
+        help = "Search hidden files"
+    )]
+    pub visible: bool,
+    hidden: String,
+    pub(crate) internal: bool,
+}
+`)
+	snippets, _, err := parseRust(source, true)
+	if err != nil {
+		t.Fatalf("parseRust failed: %v", err)
+	}
+	joined := strings.Join(snippets, "\n")
+	if !strings.Contains(joined, "pub struct Opts {\n    pub visible: bool\n}") {
+		t.Errorf("normalized public struct missing or misindented:\n%s", joined)
+	}
+	for _, unwanted := range []string{"#[arg", "hidden:", "internal:"} {
+		if strings.Contains(joined, unwanted) {
+			t.Errorf("private member or noisy attribute %q remained:\n%s", unwanted, joined)
+		}
+	}
+}
+
+func TestExportedOnlyFiltersRustVisibilityAndAttributes(t *testing.T) {
+	source := []byte(`#[derive(Clone, Debug)]
+pub struct PublicOptions {
+    #[arg(long, help = "visible option")]
+    pub visible: bool,
+    hidden: String,
+    pub(crate) internal: bool,
+}
+
+pub(crate) fn crate_only() {}
+pub fn public_api() {}
+
+macro_rules! private_macro { () => {} }
+#[macro_export]
+macro_rules! exported_macro { () => {} }
+
+pub mod nested {
+    macro_rules! private_nested_macro { () => {} }
+    #[macro_export]
+    macro_rules! exported_nested_macro { () => {} }
+}
+`)
+
+	snippets, _, err := parseRust(source, true)
+	if err != nil {
+		t.Fatalf("parseRust failed: %v", err)
+	}
+	joined := strings.Join(snippets, "\n")
+	if !strings.Contains(joined, "pub visible: bool") {
+		t.Fatalf("expected public field to remain:\n%s", joined)
+	}
+	if strings.Contains(joined, "#[arg") || strings.Contains(joined, "hidden:") || strings.Contains(joined, "internal:") || strings.Contains(joined, "crate_only") {
+		t.Fatalf("private fields/items or noisy attributes leaked:\n%s", joined)
+	}
+	if !strings.Contains(joined, "pub fn public_api() {}") {
+		t.Fatalf("expected unrestricted public function:\n%s", joined)
+	}
+	for _, want := range []string{"exported_macro", "exported_nested_macro"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("exported macro %q missing:\n%s", want, joined)
+		}
+	}
+	for _, unwanted := range []string{"private_macro", "private_nested_macro"} {
+		if strings.Contains(joined, unwanted) {
+			t.Errorf("unexported macro %q leaked:\n%s", unwanted, joined)
+		}
+	}
+}
+
+func TestRustAttributesTupleStructsAndComments(t *testing.T) {
+	source := []byte(`/// Tuple documentation.
+#[cfg(feature = "native")]
+#[repr(C)]
+#[non_exhaustive]
+pub struct Tuple(pub i32, i32);
+
+#[allow(unused_macros)]
+#[macro_export]
+macro_rules! exported_macro { () => {} }
+
+pub trait Api {
+    /// Method documentation.
+    fn call(&self);
+}
+
+pub mod nested {
+    // Nested function docs.
+    pub fn run() {}
+}
+`)
+	snippets, _, err := parseRust(source, true, true)
+	if err != nil {
+		t.Fatalf("parseRust failed: %v", err)
+	}
+	joined := strings.Join(snippets, "\n")
+	for _, want := range []string{
+		"#[cfg(feature = \"native\")]",
+		"#[repr(C)]",
+		"#[non_exhaustive]",
+		"pub struct Tuple(pub i32, i32);",
+		"#[macro_export]",
+		"exported_macro",
+		"Method documentation.",
+		"Nested function docs.",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("expected %q in Rust output:\n%s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "pub struct Tuple {") {
+		t.Fatalf("tuple struct was rewritten with invalid named-field syntax:\n%s", joined)
+	}
+
+	commentSource := []byte("pub trait Comments {\n    // one\n    // two\n    fn run(&self);\n}\n")
+	comments, _, err := parseRust(commentSource, false, true)
+	if err != nil {
+		t.Fatalf("parseRust comments failed: %v", err)
+	}
+	commentText := strings.Join(comments, "\n")
+	if strings.Count(commentText, "// one") != 1 || strings.Count(commentText, "// two") != 1 {
+		t.Fatalf("trait comments were duplicated:\n%s", commentText)
 	}
 }

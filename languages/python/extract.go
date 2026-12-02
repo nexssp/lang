@@ -6,13 +6,16 @@ import (
 
 	sitter "github.com/smacker/go-tree-sitter"
 	"github.com/smacker/go-tree-sitter/python"
+
+	"github.com/nexssp/lang/languages/internal/doccomments"
 )
 
 // parsePython extracts function and class signatures.
 // When exportedOnly=true, only top-level functions/classes not starting with '_' are kept.
 //
 //nolint:gocyclo // top-level walk over four node kinds; a helper would duplicate the export filter.
-func parsePython(src []byte, exportedOnly bool) (snippets []string, funcCount int, err error) {
+func parsePython(src []byte, exportedOnly bool, comments ...bool) (snippets []string, funcCount int, err error) {
+	includeComments := len(comments) > 0 && comments[0]
 	p := sitter.NewParser()
 	defer p.Close()
 	p.SetLanguage(python.GetLanguage())
@@ -26,6 +29,7 @@ func parsePython(src []byte, exportedOnly bool) (snippets []string, funcCount in
 	root := tree.RootNode()
 	for i := range int(root.NamedChildCount()) {
 		child := root.NamedChild(i)
+		firstSnippet := len(snippets)
 
 		switch child.Type() {
 		case tsFunctionDefinition:
@@ -55,7 +59,7 @@ func parsePython(src []byte, exportedOnly bool) (snippets []string, funcCount in
 			if exportedOnly && strings.HasPrefix(name, "_") {
 				continue
 			}
-			sig, count := formatPythonClass(child, src, exportedOnly)
+			sig, count := formatPythonClass(child, src, exportedOnly, includeComments)
 			funcCount += count
 			snippets = append(snippets, sig)
 
@@ -93,7 +97,7 @@ func parsePython(src []byte, exportedOnly bool) (snippets []string, funcCount in
 					snippets = append(snippets, child.Content(src))
 				}
 			} else if defNode.Type() == "class_definition" {
-				sig, count := formatPythonClass(defNode, src, exportedOnly)
+				sig, count := formatPythonClass(defNode, src, exportedOnly, includeComments)
 				decPrefix := strings.TrimSpace(string(src[child.StartByte():defNode.StartByte()]))
 				if decPrefix != "" {
 					sig = decPrefix + "\n" + sig
@@ -102,13 +106,21 @@ func parsePython(src []byte, exportedOnly bool) (snippets []string, funcCount in
 				snippets = append(snippets, sig)
 			}
 		}
+		if includeComments && len(snippets) > firstSnippet {
+			if leading := doccomments.Leading(src, child.StartByte(), "#"); leading != "" {
+				for index := firstSnippet; index < len(snippets); index++ {
+					snippets[index] = leading + "\n" + snippets[index]
+				}
+			}
+		}
 	}
 
 	return snippets, funcCount, nil
 }
 
 // formatPythonClass strips method bodies and optionally filters private methods.
-func formatPythonClass(classNode *sitter.Node, src []byte, exportedOnly bool) (classSignature string, methodCount int) {
+func formatPythonClass(classNode *sitter.Node, src []byte, exportedOnly bool, comments ...bool) (classSignature string, methodCount int) {
+	includeComments := len(comments) > 0 && comments[0]
 	body := classNode.ChildByFieldName("body")
 	if body == nil {
 		return classNode.Content(src), 0
@@ -131,6 +143,13 @@ func formatPythonClass(classNode *sitter.Node, src []byte, exportedOnly bool) (c
 		if exportedOnly && strings.HasPrefix(name, "_") {
 			continue
 		}
+		if includeComments {
+			if leading := doccomments.Leading(src, member.StartByte(), "#"); leading != "" {
+				for line := range strings.SplitSeq(leading, "\n") {
+					sb.WriteString("    " + strings.TrimSpace(line) + "\n")
+				}
+			}
+		}
 		count++
 		mBody := member.ChildByFieldName("body")
 		if mBody != nil {
@@ -144,6 +163,6 @@ func formatPythonClass(classNode *sitter.Node, src []byte, exportedOnly bool) (c
 }
 
 // ExtractSignatures parses Python source and emits function and class signatures.
-func ExtractSignatures(src []byte, exportedOnly bool) (snippets []string, funcCount int, err error) {
-	return parsePython(src, exportedOnly)
+func ExtractSignatures(src []byte, exportedOnly bool, comments ...bool) (snippets []string, funcCount int, err error) {
+	return parsePython(src, exportedOnly, comments...)
 }
