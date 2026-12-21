@@ -57,3 +57,23 @@ func TestParsePassthroughAndUnsupportedLanguage(t *testing.T) {
 		}
 	}
 }
+
+func TestParseProcessedContentWhenSnippetsExist(t *testing.T) {
+	source := "package service\n\n// Public docs\nfunc Public() { println(\"body\") }\n"
+	result, err := Parse("service.go", []byte(source), "go", Options{StripComments: true})
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if len(result.Snippets) == 0 {
+		t.Fatal("expected signature snippets")
+	}
+	if result.Content != "" {
+		t.Fatalf("Content = %q; want legacy empty value when snippets exist", result.Content)
+	}
+	if !strings.Contains(result.ProcessedContent, `println("body")`) {
+		t.Fatalf("ProcessedContent = %q; missing implementation body", result.ProcessedContent)
+	}
+	if strings.Contains(result.ProcessedContent, "Public docs") {
+		t.Fatalf("ProcessedContent = %q; comments were not stripped", result.ProcessedContent)
+	}
+}

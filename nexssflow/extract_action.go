@@ -33,9 +33,10 @@ type ExtractSourceRequest struct {
 // ExtractSourceResult contains declaration snippets, function count, or
 // processed full content when the selected parser has no snippets to return.
 type ExtractSourceResult struct {
-	Snippets  []string `json:"snippets"`
-	FuncCount int      `json:"func_count"`
-	Content   string   `json:"content"`
+	Snippets         []string `json:"snippets"`
+	FuncCount        int      `json:"func_count"`
+	Content          string   `json:"content"`
+	ProcessedContent string   `json:"processed_content"`
 }
 
 var extractSourceAction = action.New[ExtractSourceRequest, ExtractSourceResult](
@@ -71,8 +72,9 @@ func extractSource(ctx context.Context, req ExtractSourceRequest) (ExtractSource
 	}
 
 	return ExtractSourceResult{
-		Snippets:  result.Snippets,
-		FuncCount: result.FuncCount,
-		Content:   result.Content,
+		Snippets:         result.Snippets,
+		FuncCount:        result.FuncCount,
+		Content:          result.Content,
+		ProcessedContent: result.ProcessedContent,
 	}, nil
 }

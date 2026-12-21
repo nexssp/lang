@@ -114,6 +114,9 @@ func TestExtractSourceActionAcceptsFlowPayload(t *testing.T) {
 	if got.Content != "" {
 		t.Errorf("Content = %q; want empty when snippets were extracted", got.Content)
 	}
+	if !strings.Contains(got.ProcessedContent, "func hidden()") {
+		t.Errorf("ProcessedContent = %q; missing full implementation content", got.ProcessedContent)
+	}
 }
 
 func TestExtractSourceActionClassifiesInvalidSource(t *testing.T) {

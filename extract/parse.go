@@ -34,9 +34,10 @@ type Options struct {
 // Result contains extracted declaration snippets, the function count, or
 // processed full content when no signature snippets are available.
 type Result struct {
-	Snippets  []string
-	FuncCount int
-	Content   string
+	Snippets         []string
+	FuncCount        int
+	Content          string
+	ProcessedContent string
 }
 
 var cleanBufferPool = sync.Pool{
@@ -64,10 +65,21 @@ func Parse(path string, src []byte, lang string, opts Options) (Result, error) {
 		return Result{}, err
 	}
 
+	processedContent := ""
+	if !opts.RemoveBodyFunc {
+		lineCount := bytes.Count(src, []byte{'\n'}) + 1
+		if opts.MaxLines > 0 && lineCount > opts.MaxLines {
+			processedContent = Truncate(src, opts, snippets)
+		} else {
+			processedContent = ProcessContent(string(src), opts)
+		}
+	}
+
 	if len(snippets) > 0 {
 		return Result{
-			Snippets:  cleanSnippets(snippets, opts),
-			FuncCount: funcCount,
+			Snippets:         cleanSnippets(snippets, opts),
+			FuncCount:        funcCount,
+			ProcessedContent: processedContent,
 		}, nil
 	}
 
@@ -75,17 +87,10 @@ func Parse(path string, src []byte, lang string, opts Options) (Result, error) {
 		return Result{Snippets: nil, FuncCount: 0, Content: ""}, nil
 	}
 
-	lineCount := bytes.Count(src, []byte{'\n'}) + 1
-	if opts.MaxLines > 0 && lineCount > opts.MaxLines {
-		return Result{
-			Content:   Truncate(src, opts, snippets),
-			FuncCount: funcCount,
-		}, nil
-	}
-
 	return Result{
-		Content:   ProcessContent(string(src), opts),
-		FuncCount: funcCount,
+		Content:          processedContent,
+		FuncCount:        funcCount,
+		ProcessedContent: processedContent,
 	}, nil
 }
 
