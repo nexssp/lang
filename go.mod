@@ -3,7 +3,7 @@ module github.com/nexssp/lang
 go 1.27.5
 
 require (
-	github.com/nexssp/flow v0.128.5
+	github.com/nexssp/flow v0.128.10
 	github.com/nexssp/kernel v1.1.1
 	github.com/smacker/go-tree-sitter v0.0.0-20240827094217-dd81d9e9be82
 )
