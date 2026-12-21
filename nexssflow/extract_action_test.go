@@ -119,6 +119,20 @@ func TestExtractSourceActionAcceptsFlowPayload(t *testing.T) {
 	}
 }
 
+func TestExtractSourceActionReturnsDenseContent(t *testing.T) {
+	got, err := extractSource(context.Background(), ExtractSourceRequest{
+		Path: "sample.go", Language: "go",
+		Source:  "package sample\n\nfunc Exported() { println(\"body\") }\n",
+		Options: ExtractSourceOptions{ExportedOnly: true, RemoveBodyFunc: true, Dense: true},
+	})
+	if err != nil {
+		t.Fatalf("invoke lang.extract: %v", err)
+	}
+	if got.DenseContent != "Exported()" {
+		t.Fatalf("DenseContent = %q; want Exported()", got.DenseContent)
+	}
+}
+
 func TestExtractSourceActionClassifiesInvalidSource(t *testing.T) {
 	_, err := extractSource(context.Background(), ExtractSourceRequest{
 		Path:     "broken.go",

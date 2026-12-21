@@ -29,6 +29,7 @@ type Options struct {
 	MaxLinesHead   int
 	MaxLinesTail   int
 	RemoveBodyFunc bool
+	Dense          bool
 }
 
 // Result contains extracted declaration snippets, the function count, or
@@ -38,6 +39,7 @@ type Result struct {
 	FuncCount        int
 	Content          string
 	ProcessedContent string
+	DenseContent     string
 }
 
 var cleanBufferPool = sync.Pool{
@@ -76,10 +78,20 @@ func Parse(path string, src []byte, lang string, opts Options) (Result, error) {
 	}
 
 	if len(snippets) > 0 {
+		cleaned := cleanSnippets(snippets, opts)
+		denseContent := ""
+		if opts.Dense {
+			if opts.RemoveBodyFunc {
+				denseContent = DensifySnippets(lang, cleaned)
+			} else {
+				denseContent = DensifyBody(processedContent)
+			}
+		}
 		return Result{
-			Snippets:         cleanSnippets(snippets, opts),
+			Snippets:         cleaned,
 			FuncCount:        funcCount,
 			ProcessedContent: processedContent,
+			DenseContent:     denseContent,
 		}, nil
 	}
 
@@ -91,7 +103,15 @@ func Parse(path string, src []byte, lang string, opts Options) (Result, error) {
 		Content:          processedContent,
 		FuncCount:        funcCount,
 		ProcessedContent: processedContent,
+		DenseContent:     denseBodyIfEnabled(processedContent, opts),
 	}, nil
+}
+
+func denseBodyIfEnabled(content string, opts Options) string {
+	if opts.Dense && content != "" {
+		return DensifyBody(content)
+	}
+	return ""
 }
 
 // parseSnippets dispatches to the per-language extractor. Languages

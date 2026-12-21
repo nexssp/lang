@@ -19,6 +19,7 @@ type ExtractSourceOptions struct {
 	MaxLinesHead   int  `json:"max_lines_head,omitempty"`
 	MaxLinesTail   int  `json:"max_lines_tail,omitempty"`
 	RemoveBodyFunc bool `json:"remove_body_func,omitempty"`
+	Dense          bool `json:"dense,omitempty"`
 }
 
 // ExtractSourceRequest supplies source text and its language to lang.extract.
@@ -37,6 +38,7 @@ type ExtractSourceResult struct {
 	FuncCount        int      `json:"func_count"`
 	Content          string   `json:"content"`
 	ProcessedContent string   `json:"processed_content"`
+	DenseContent     string   `json:"dense_content"`
 }
 
 var extractSourceAction = action.New[ExtractSourceRequest, ExtractSourceResult](
@@ -66,6 +68,7 @@ func extractSource(ctx context.Context, req ExtractSourceRequest) (ExtractSource
 		MaxLinesHead:   req.Options.MaxLinesHead,
 		MaxLinesTail:   req.Options.MaxLinesTail,
 		RemoveBodyFunc: req.Options.RemoveBodyFunc,
+		Dense:          req.Options.Dense,
 	})
 	if err != nil {
 		return ExtractSourceResult{}, xerr.Validation("lang.extract: parse source", err)
@@ -76,5 +79,6 @@ func extractSource(ctx context.Context, req ExtractSourceRequest) (ExtractSource
 		FuncCount:        result.FuncCount,
 		Content:          result.Content,
 		ProcessedContent: result.ProcessedContent,
+		DenseContent:     result.DenseContent,
 	}, nil
 }
