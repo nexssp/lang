@@ -191,9 +191,9 @@ func TestRunLangFileBlockRoundtripPreservesPathWithSpaces(t *testing.T) {
 	}
 
 	filePath := filepath.Join(t.TempDir(), "scientist script with spaces.py")
-	source := `import json, sys
+	source := `import json, os, sys
 payload = json.load(sys.stdin)
-print(json.dumps({"value": payload["value"] + 1, "script": sys.argv[0].split("/")[-1]}))
+print(json.dumps({"value": payload["value"] + 1, "script": os.path.basename(sys.argv[0])}))
 `
 	if err := os.WriteFile(filePath, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
