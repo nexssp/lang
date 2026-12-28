@@ -28,7 +28,7 @@ func TestRenderNFlow(t *testing.T) {
 		"age int\n",
 		"tags []string\n",
 		"metadata map[string]any\n",
-		"#   :request-schema=CreateUser",
+		"# @pipeline handle_createuser(request: CreateUser)",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("rendered NFlow does not contain %q:\n%s", want, got)

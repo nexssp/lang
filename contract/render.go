@@ -60,7 +60,7 @@ func RenderNFlow(contracts []Contract) (string, error) {
 	if !identifier.MatchString(pipelineName) {
 		pipelineName = "handle_contract"
 	}
-	fmt.Fprintf(&out, "\n# Example request boundary (uncomment and add actions):\n# @pipeline %s\n#   :request-schema=%s\n#   # TODO: add actions\n# @end\n", pipelineName, first.Name)
+	fmt.Fprintf(&out, "\n# Example request boundary (uncomment and add actions):\n# @pipeline %s(request: %s)\n#   # TODO: add actions\n# @end\n", pipelineName, first.Name)
 	return out.String(), nil
 }
 
