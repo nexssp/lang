@@ -15,9 +15,9 @@ import (
 type externalExecAdapter struct{}
 
 func (externalExecAdapter) Run(ctx context.Context, cmd string, args []string, stdin []byte) (stdoutText, stderrText string, runErr error) {
-	input := map[string]any{"cmd": cmd, "args": args}
+	input := external.ExecRequest{Cmd: cmd, Args: args}
 	if len(stdin) > 0 {
-		input["input"] = stdin
+		input.Input = stdin
 	}
 	result, err := external.Exec.Do(ctx, input)
 	return result.Stdout, result.Stderr, err
